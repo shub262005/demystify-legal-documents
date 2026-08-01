@@ -34,7 +34,47 @@ os.makedirs("Smart_Contracts", exist_ok=True)
 for name, url in acts.items():
     print(f"Downloading {name}...")
     r = requests.get(url)
-    with open(f"Acts/{name}.pdf", "wb") as f:
+    with open(f"Smart_Contracts/{name}.pdf", "wb") as f:
         f.write(r.content)
 
 print("Done!")
+
+# import os
+
+# files = [
+#     "Offer_Letter",
+#     "Appointment_Letter",
+#     "Employment_Agreement",
+#     "NDA",
+#     "Non_Compete",
+#     "House_Rent_Agreement",
+#     "Leave_And_License_Agreement",
+#     "Commercial_Lease",
+#     "Loan_Agreement",
+#     "Home_Loan",
+#     "Personal_Loan",
+#     "Credit_Card_Agreement",
+#     "Partnership_Agreement",
+#     "Service_Agreement",
+#     "Vendor_Agreement",
+#     "Consultancy_Agreement",
+#     "SaaS_Agreement",
+#     "Privacy_Policy",
+#     "Terms_of_Service",
+#     "Cookie_Policy",
+#     "Refund_Policy",
+#     "Warranty_Terms",
+#     "Return_Policy"
+# ]
+
+# folder = "Acts"
+
+# for file in files:
+#     path = os.path.join(folder, f"{file}.pdf")
+#     if os.path.exists(path):
+#         os.remove(path)
+#         print(f"Deleted: {path}")
+#     else:
+#         print(f"Not found: {path}")
+
+# print("Done!")
