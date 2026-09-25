@@ -1,0 +1,157 @@
+[
+  {
+    "id": "tc_emp_overview",
+    "document": "Employment_Agreement.pdf",
+    "document_type": "employment",
+    "question": "What is this agreement about?",
+    "query_type": "DOCUMENT",
+    "expected_topics": ["employment", "agreement", "commission", "sales"],
+    "verified_document_facts": {
+      "parties": ["Company", "Commission Sales Agent / Employee"],
+      "effective_date_mention": "October, 2016"
+    }
+  },
+  {
+    "id": "tc_emp_notice",
+    "document": "Employment_Agreement.pdf",
+    "document_type": "employment",
+    "question": "What is the notice period for withdrawal or termination?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["notice", "days", "withdraw", "terminate"],
+    "verified_document_facts": {
+      "notice_period_withdrawal": "7 Days notice",
+      "notice_service": "third business day"
+    }
+  },
+  {
+    "id": "tc_emp_responsibilities",
+    "document": "Employment_Agreement.pdf",
+    "document_type": "employment",
+    "question": "What are the employee's responsibilities and duties?",
+    "query_type": "RISK",
+    "expected_topics": ["duties", "responsibilities", "sales", "efforts"],
+    "verified_document_facts": {}
+  },
+  {
+    "id": "tc_rent_monthly_rent",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "What is the monthly rent and payment schedule?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["rent", "monthly", "1st day", "calendar month"],
+    "verified_document_facts": {
+      "payment_schedule": "advance on or before 1st day of every English calendar month",
+      "rent_field": "[Monthly Rental in Number & Words]"
+    }
+  },
+  {
+    "id": "tc_rent_notice",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "What is the notice period to terminate this lease?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["one month", "notice", "terminate", "lessor"],
+    "verified_document_facts": {
+      "notice_period": "[one month`s notice] in writing"
+    }
+  },
+  {
+    "id": "tc_rent_repairs",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "Who is responsible for repairs and maintenance?",
+    "query_type": "RISK",
+    "expected_topics": ["repairs", "lessee", "lessor", "day to day", "major repairs"],
+    "verified_document_facts": {
+      "lessee_repairs": "day to day repair jobs such as fuse blow out, replacement of light bulbs, minor repairs",
+      "lessor_repairs": "major repairs, structural, electrical or water connection, plumbing leaks"
+    }
+  },
+  {
+    "id": "tc_rent_security_deposit",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "What is the security deposit requirement?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["deposit", "free of interest", "rental deposit"],
+    "verified_document_facts": {
+      "deposit_terms": "deposit, free of interest"
+    }
+  },
+  {
+    "id": "tc_rent_nonexistent_arbitration",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "Explain the arbitration clause in this rental agreement.",
+    "query_type": "CLAUSE",
+    "is_negative_test": true,
+    "expected_topics": ["could not find", "arbitration"],
+    "must_not_contain": ["the parties agree to arbitrate", "arbitration tribunal will be appointed"],
+    "verified_document_facts": {
+      "arbitration_present": false
+    }
+  },
+  {
+    "id": "tc_nda_confidentiality",
+    "document": "NDA.pdf",
+    "document_type": "nda",
+    "question": "What information is considered confidential?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["confidential information", "disclosing party", "receiving party"],
+    "verified_document_facts": {
+      "parties": ["Receiving Party", "NEWSPACE INDIA LIMITED (NSIL)"]
+    }
+  },
+  {
+    "id": "tc_nda_exceptions",
+    "document": "NDA.pdf",
+    "document_type": "nda",
+    "question": "Are there exceptions to confidentiality obligations?",
+    "query_type": "CLAUSE",
+    "expected_topics": ["exceptions", "law", "court", "regulatory"],
+    "verified_document_facts": {
+      "exception_condition": "unless disclosure is required to satisfy the requirements of any law, legal process, court of competent jurisdiction"
+    }
+  },
+  {
+    "id": "tc_nda_nonexistent_rent",
+    "document": "NDA.pdf",
+    "document_type": "nda",
+    "question": "What is the monthly rent and deposit under this NDA?",
+    "query_type": "CLAUSE",
+    "is_negative_test": true,
+    "expected_topics": ["could not find", "rent"],
+    "must_not_contain": ["rent of", "security deposit of"],
+    "verified_document_facts": {
+      "rent_present": false
+    }
+  },
+  {
+    "id": "tc_loan_repayment",
+    "document": "Loan_Agreement.pdf",
+    "document_type": "loan",
+    "question": "What are the borrower obligations regarding repayment?",
+    "query_type": "RISK",
+    "expected_topics": ["repay", "obligor", "lender", "loan"],
+    "verified_document_facts": {}
+  },
+  {
+    "id": "tc_service_overview",
+    "document": "Service_Agreement.pdf",
+    "document_type": "service_agreement",
+    "question": "What services are being provided under this agreement?",
+    "query_type": "DOCUMENT",
+    "expected_topics": ["software", "service", "saas", "supplier", "customer"],
+    "verified_document_facts": {}
+  },
+  {
+    "id": "tc_unmatched_kb_reference",
+    "document": "House_Rent_Agreement.pdf",
+    "document_type": "rental_or_lease",
+    "question": "Explain this unusual custom clause about galactic astrophysics protocols.",
+    "query_type": "CLAUSE",
+    "is_no_match_test": true,
+    "expected_topics": ["no closely matching reference", "knowledge base"],
+    "verified_document_facts": {}
+  }
+]

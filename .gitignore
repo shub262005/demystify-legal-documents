@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.venv/
+*.env
+!*.env.example
+
+# Node / React
+node_modules/
+dist/
+dist-ssr/
+*.local
+.pnpm-debug.log*
+.yarn-integrity
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+tests/large_sample.pdf
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local AI Models, Vectors & Uploads
+backend/models/
+models/
+chroma_db/
+backend/chroma_db/
+uploads/
+backend/uploads/
+*.sqlite3
