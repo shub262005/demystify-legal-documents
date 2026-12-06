@@ -16,17 +16,21 @@ COLLECTION_NAME = os.getenv("DOCS_COLLECTION_NAME", "legal_documents_local")
 class VectorStoreService:
     """Service to interact with local persistent ChromaDB vector storage."""
 
+    _clients: Dict[str, Any] = {}
+
     def __init__(
         self,
         persist_directory: str = CHROMA_DB_DIR,
         collection_name: Optional[str] = None,
     ):
-        self.persist_directory = persist_directory
+        self.persist_directory = os.path.abspath(persist_directory)
         self.collection_name = collection_name or COLLECTION_NAME
-        self._client = chromadb.PersistentClient(
-            path=self.persist_directory,
-            settings=Settings(anonymized_telemetry=False)
-        )
+        if self.persist_directory not in VectorStoreService._clients:
+            VectorStoreService._clients[self.persist_directory] = chromadb.PersistentClient(
+                path=self.persist_directory,
+                settings=Settings(anonymized_telemetry=False)
+            )
+        self._client = VectorStoreService._clients[self.persist_directory]
         self._collection = self._client.get_or_create_collection(
             name=self.collection_name,
             metadata={"hnsw:space": "cosine"}
@@ -84,13 +88,17 @@ class VectorStoreService:
         Perform semantic similarity search against ChromaDB using query embedding vector.
         Supports filtering by document_id metadata.
         """
+        total_count = self._collection.count()
+        if total_count == 0:
+            return []
+
         where_filter = None
         if document_id and document_id.strip():
             where_filter = {"document_id": document_id.strip()}
 
         results = self._collection.query(
             query_embeddings=[query_embedding],
-            n_results=top_k,
+            n_results=min(top_k, total_count),
             where=where_filter,
             include=["documents", "metadatas", "distances"]
         )
@@ -116,20 +124,25 @@ class VectorStoreService:
         return formatted_results
 
     def get_document_chunks(self, document_id: str, limit: int = 10) -> List[Dict[str, Any]]:
-        """Retrieve stored chunks for a given document_id."""
+        """Retrieve stored chunks for a given document_id, sorted in reading order."""
         if not document_id:
             return []
         try:
             res = self._collection.get(
                 where={"document_id": document_id.strip()},
-                limit=limit,
                 include=["documents", "metadatas"]
             )
             chunks = []
             if res and res.get("documents"):
                 for doc, meta in zip(res["documents"], res["metadatas"]):
-                    chunks.append({"text": doc, "metadata": meta})
-            return chunks
+                    chunks.append({"text": doc, "metadata": meta or {}})
+            chunks.sort(
+                key=lambda c: (
+                    int(c["metadata"].get("page", 0) or 0),
+                    int(c["metadata"].get("chunk_index", 0) or 0),
+                )
+            )
+            return chunks[:limit] if limit and limit > 0 else chunks
         except Exception:
             return []
 

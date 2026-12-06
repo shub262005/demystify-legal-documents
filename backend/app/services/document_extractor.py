@@ -56,42 +56,43 @@ class DocumentExtractor:
         page_texts: List[Dict[str, Any]] = []
         raw_page_texts: List[str] = []
 
-        # First pass: Extract text directly using PyMuPDF
-        for page_num in range(total_pages):
-            page = doc.load_page(page_num)
-            text = page.get_text("text").strip()
-            raw_page_texts.append(text)
-
-        # Check heuristic for scanned PDF: total character count < 30 chars per page average
-        total_extracted_chars = sum(len(t) for t in raw_page_texts)
-        is_scanned = (total_extracted_chars / total_pages) < 30
-
-        extraction_method = "ocr" if is_scanned else "text"
-
-        if is_scanned:
-            # Perform OCR page-by-page
+        try:
+            # First pass: Extract text directly using PyMuPDF
             for page_num in range(total_pages):
                 page = doc.load_page(page_num)
-                pix = page.get_pixmap(dpi=150)
-                img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                text = page.get_text("text").strip()
+                raw_page_texts.append(text)
 
-                try:
-                    ocr_text = pytesseract.image_to_string(img).strip()
-                except Exception as ocr_err:
-                    ocr_text = f"[OCR Failed for Page {page_num + 1}: {str(ocr_err)}]"
+            # Check heuristic for scanned PDF: total character count < 30 chars per page average
+            total_extracted_chars = sum(len(t) for t in raw_page_texts)
+            is_scanned = (total_extracted_chars / total_pages) < 30
 
-                page_texts.append({
-                    "page": page_num + 1,
-                    "text": ocr_text
-                })
-        else:
-            for page_num in range(total_pages):
-                page_texts.append({
-                    "page": page_num + 1,
-                    "text": raw_page_texts[page_num]
-                })
+            extraction_method = "ocr" if is_scanned else "text"
 
-        doc.close()
+            if is_scanned:
+                # Perform OCR page-by-page
+                for page_num in range(total_pages):
+                    page = doc.load_page(page_num)
+                    pix = page.get_pixmap(dpi=150)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+
+                    try:
+                        ocr_text = pytesseract.image_to_string(img).strip()
+                    except Exception as ocr_err:
+                        ocr_text = f"[OCR Failed for Page {page_num + 1}: {str(ocr_err)}]"
+
+                    page_texts.append({
+                        "page": page_num + 1,
+                        "text": ocr_text
+                    })
+            else:
+                for page_num in range(total_pages):
+                    page_texts.append({
+                        "page": page_num + 1,
+                        "text": raw_page_texts[page_num]
+                    })
+        finally:
+            doc.close()
 
         full_text = "\n\n".join(
             f"--- Page {pt['page']} ---\n{pt['text']}" for pt in page_texts
@@ -108,14 +109,15 @@ class DocumentExtractor:
     def extract_from_image(cls, file_path: str) -> Dict[str, Any]:
         """Extract text from image files (PNG, JPG, JPEG) using Pillow and Tesseract OCR."""
         try:
-            img = Image.open(file_path)
+            with Image.open(file_path) as img:
+                try:
+                    extracted_text = pytesseract.image_to_string(img).strip()
+                except Exception as ocr_err:
+                    raise RuntimeError(f"OCR processing failed: {str(ocr_err)}")
+        except RuntimeError:
+            raise
         except Exception as e:
             raise ValueError(f"Corrupted or invalid image file: {str(e)}")
-
-        try:
-            extracted_text = pytesseract.image_to_string(img).strip()
-        except Exception as ocr_err:
-            raise RuntimeError(f"OCR processing failed: {str(ocr_err)}")
 
         page_texts = [{
             "page": 1,

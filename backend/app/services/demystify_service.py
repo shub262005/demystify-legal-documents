@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
+from app.services.citations import extract_document_citations, extract_knowledge_citations
 from app.services.rag_service import RAGService
 from app.services.legal_knowledge_retrieval import search_legal_knowledge
 from app.services.local_llm import LocalLLMService
@@ -106,17 +107,13 @@ class DemystifyService:
         """
         Produce a structured, knowledge-grounded demystification of an uploaded document.
         """
-        focus_key = focus.lower() if focus in CANDIDATE_SECTIONS_BY_FOCUS else "full_document"
+        normalized_focus = (focus or "full_document").strip().lower()
+        focus_key = normalized_focus if normalized_focus in CANDIDATE_SECTIONS_BY_FOCUS else "full_document"
         candidates = CANDIDATE_SECTIONS_BY_FOCUS[focus_key]
 
-        # 1. Verify document exists in vector store
-        test_search = _rag.search_documents(
-            query="agreement contract document terms",
-            document_id=document_id,
-            top_k=5,
-        )
-        all_doc_chunks = test_search.get("results", [])
-        if not all_doc_chunks:
+        # 1. Verify document exists and load its opening chunks in reading order for summary
+        opening_chunks = _rag.vector_store.get_document_chunks(document_id, limit=5)
+        if not opening_chunks:
             return {
                 "success": False,
                 "error": f"No indexed content found for document ID '{document_id}'. Please index the document first.",
@@ -128,18 +125,32 @@ class DemystifyService:
         sections: List[Dict[str, Any]] = []
         total_kb_refs = 0
 
+        # Batch-embed all candidate queries in one pass to avoid repeated encode calls
+        candidate_queries = [c["query"] for c in candidates]
+        try:
+            query_embeddings = _rag.embedding_service.embed_documents(candidate_queries)
+        except Exception:
+            query_embeddings = [None] * len(candidate_queries)
+
         # 2. Iterate candidate topics and only include sections with verified document evidence
-        for candidate in candidates:
+        for candidate, q_emb in zip(candidates, query_embeddings):
             title = candidate["title"]
             query = candidate["query"]
 
             # Search user document for this specific topic
-            res = _rag.search_documents(
-                query=query,
-                document_id=document_id,
-                top_k=3,
-            )
-            doc_chunks = res.get("results", [])
+            if q_emb is not None:
+                doc_chunks = _rag.vector_store.search_chunks(
+                    query_embedding=q_emb,
+                    document_id=document_id,
+                    top_k=3,
+                )
+            else:
+                res = _rag.search_documents(
+                    query=query,
+                    document_id=document_id,
+                    top_k=3,
+                )
+                doc_chunks = res.get("results", [])
 
             # Verify chunk relevance: must have non-empty text
             # To ensure absent sections are not fabricated, verify at least one topic keyword is present in text
@@ -156,7 +167,7 @@ class DemystifyService:
                 continue
 
             best_score = max((c.get("score", 0.0) for c in doc_chunks), default=0.0)
-            if best_score < 0.20 and len(all_doc_chunks) > 4:
+            if best_score < 0.20 and len(opening_chunks) > 4:
                 continue
 
             # Extract document citations
@@ -164,7 +175,11 @@ class DemystifyService:
 
             # Retrieve supporting legal knowledge from knowledge base (non-fatal)
             try:
-                kb_chunks = search_legal_knowledge(query=query, top_k=2)
+                kb_chunks = search_legal_knowledge(
+                    query=query,
+                    top_k=2,
+                    query_embedding=q_emb,
+                )
             except Exception as kb_exc:
                 print(f"[DemystifyService] KB search non-fatal error for '{title}': {kb_exc}")
                 kb_chunks = []
@@ -186,9 +201,9 @@ class DemystifyService:
                 "knowledge_sources": kb_sources,
             })
 
-        # 3. Build overall document summary
+        # 3. Build overall document summary from opening chunks
         document_summary = self._generate_overall_summary(
-            all_doc_chunks=all_doc_chunks,
+            all_doc_chunks=opening_chunks,
             sections=sections,
         )
 
@@ -201,17 +216,6 @@ class DemystifyService:
             "total_sections": len(sections),
             "knowledge_base_references_count": total_kb_refs,
         }
-
-    @staticmethod
-    def _clean_content(content: Any) -> str:
-        if isinstance(content, str):
-            return content.strip()
-        if isinstance(content, list):
-            return "".join(
-                p if isinstance(p, str) else str(getattr(p, "text", p))
-                for p in content
-            ).strip()
-        return str(content).strip()
 
     def _generate_section_explanation(
         self,
@@ -278,34 +282,10 @@ class DemystifyService:
             )
 
     def _extract_doc_citations(self, chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        seen = set()
-        citations = []
-        for c in chunks:
-            meta = c.get("metadata", {})
-            page = meta.get("page")
-            filename = meta.get("filename", "document")
-            if page is not None and (page, filename) not in seen:
-                seen.add((page, filename))
-                citations.append({"page": int(page), "filename": str(filename)})
-        citations.sort(key=lambda x: x["page"])
-        return citations
+        return extract_document_citations(chunks)
 
     def _extract_kb_citations(self, chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        seen = set()
-        citations = []
-        for c in chunks:
-            source = c.get("source") or c.get("filename") or "legal_reference"
-            page = c.get("page", 0)
-            source_type = c.get("source_type", "general_reference")
-            key = f"{source}_{page}"
-            if key not in seen:
-                seen.add(key)
-                citations.append({
-                    "source": str(source),
-                    "page": int(page) if page else 0,
-                    "source_type": str(source_type),
-                })
-        return citations
+        return extract_knowledge_citations(chunks)
 
 
 # Module singleton

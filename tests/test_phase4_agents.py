@@ -19,7 +19,7 @@ Tests:
 import os
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 # ---- Add backend/ to sys.path so imports resolve ---------------------------
 BACKEND_DIR = os.path.join(os.path.dirname(__file__), "..", "backend")
@@ -106,6 +106,32 @@ class TestPhase4Supervisor(unittest.TestCase):
         route = self._route("What is this agreement about?")
         self.assertEqual(route, "DOCUMENT")
         print("[PASSED] Test 3: Supervisor -> DOCUMENT  (query='What is this agreement about?')")
+
+    def test_3b_supervisor_uses_llm_routing(self):
+        from app.services.local_llm import LocalLLMService
+
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = MagicMock(content="<think>reasoning</think>\nRISK")
+        state: AgentState = {"user_query": "Are there any gotchas I should watch out for?", "document_id": None}
+        with patch.object(LocalLLMService, "get_llm", return_value=mock_llm):
+            result = supervisor_node(state)
+
+        self.assertEqual(result["route"], "RISK")
+        mock_llm.invoke.assert_called_once()
+        print("[PASSED] Test 3b: Supervisor uses LLM routing -> RISK")
+
+    def test_3c_supervisor_falls_back_on_invalid_llm_output(self):
+        from app.services.local_llm import LocalLLMService
+
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = MagicMock(content="I am not sure which route to pick.")
+        state: AgentState = {"user_query": "What does the termination clause say?", "document_id": None}
+        with patch.object(LocalLLMService, "get_llm", return_value=mock_llm):
+            result = supervisor_node(state)
+
+        self.assertEqual(result["route"], "CLAUSE")
+        mock_llm.invoke.assert_called_once()
+        print("[PASSED] Test 3c: Supervisor falls back to keyword routing on unrecognised LLM output")
 
 
 class TestPhase4Workflows(unittest.TestCase):

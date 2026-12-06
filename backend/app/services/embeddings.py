@@ -18,6 +18,7 @@ class EmbeddingService:
 
     _model_instance: Optional[SentenceTransformer] = None
     _model_device: Optional[str] = None
+    _cuda_fallback_warned: bool = False
 
     def __init__(
         self,
@@ -43,6 +44,12 @@ class EmbeddingService:
             self.device = env_device
         else:
             self.device = "cuda" if torch.cuda.is_available() else "cpu"
+
+        if self.device == "cuda" and not torch.cuda.is_available():
+            if not EmbeddingService._cuda_fallback_warned:
+                print("[EmbeddingService] CUDA not available in PyTorch, using CPU.")
+                EmbeddingService._cuda_fallback_warned = True
+            self.device = "cpu"
 
     def _get_model(self) -> SentenceTransformer:
         """Lazy initialization of the SentenceTransformer model singleton."""

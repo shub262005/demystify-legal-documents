@@ -28,6 +28,7 @@ from chromadb.config import Settings
 
 from app.services.chunking import DocumentChunker
 from app.services.embeddings import EmbeddingService
+from app.services.legal_knowledge_retrieval import infer_source_type
 
 # ---------------------------------------------------------------------------
 # ChromaDB collection for the knowledge base (separate from user docs)
@@ -222,25 +223,14 @@ class KnowledgeBaseService:
         documents: List[str] = []
         metadatas: List[Dict[str, Any]] = []
 
+        source_type_val = infer_source_type(relative_source)
+
         for i, (chunk, emb) in enumerate(zip(raw_chunks, embeddings)):
             chunk_meta = chunk["metadata"]
             page_val = chunk_meta.get("page", 0)
 
             # Build deterministic ID from hash + chunk index
             chunk_id = f"kb_{file_hash[:16]}_{chunk_meta['chunk_index']}"
-
-            # Infer source_type based on relative path
-            norm_rel = str(relative_source).lower().replace("\\", "/")
-            if "/acts/" in norm_rel or norm_rel.startswith("acts/") or "_act" in norm_rel:
-                source_type_val = "act"
-            elif "/court_judgemets/" in norm_rel or "/court" in norm_rel or "judgment" in norm_rel:
-                source_type_val = "judgment"
-            elif "/faqs/" in norm_rel or norm_rel.startswith("faqs/") or "faq" in norm_rel:
-                source_type_val = "faq"
-            elif "/smart_contracts/" in norm_rel or "contract" in norm_rel or "agreement" in norm_rel:
-                source_type_val = "contract_example"
-            else:
-                source_type_val = "general_reference"
 
             ids.append(chunk_id)
             documents.append(chunk["text"])
@@ -254,6 +244,19 @@ class KnowledgeBaseService:
                 "category": source_type_val,
                 "source_type": source_type_val,
             })
+
+        # Remove stale chunks for the same source file before adding updated chunks
+        try:
+            existing = self._collection.get(
+                where={"source": str(relative_source)},
+                include=[],
+                limit=10_000,
+            )
+            existing_ids = existing.get("ids") or []
+            if existing_ids:
+                self._collection.delete(ids=existing_ids)
+        except Exception as exc:
+            print(f"[KBService] Warning: could not delete stale chunks for '{relative_source}': {exc}")
 
         self._collection.add(
             ids=ids,
@@ -380,12 +383,16 @@ class KnowledgeBaseService:
         if not query or not query.strip():
             raise ValueError("Search query cannot be empty.")
 
+        total_count = self._collection.count()
+        if total_count == 0:
+            return []
+
         query_embedding = self.embedding_service.embed_query(query.strip())
 
         try:
             results = self._collection.query(
                 query_embeddings=[query_embedding],
-                n_results=min(top_k, max(1, self._collection.count())),
+                n_results=min(top_k, total_count),
                 include=["documents", "metadatas", "distances"],
             )
         except Exception as exc:

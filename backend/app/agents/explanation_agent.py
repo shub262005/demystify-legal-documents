@@ -32,6 +32,7 @@ from typing import Any, Dict, List
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.agents.state import AgentState
+from app.services.citations import extract_document_citations, extract_knowledge_citations
 from app.services.local_llm import LocalLLMService
 
 # ---------------------------------------------------------------------------
@@ -236,53 +237,14 @@ def explanation_agent_node(state: AgentState) -> AgentState:
 
 
 # ---------------------------------------------------------------------------
-# Helpers — unchanged from Phase 6
+# Citation helpers (delegated to shared citations service)
 # ---------------------------------------------------------------------------
 
 def _extract_citations(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    Extract deduplicated page citations from uploaded document chunk metadata.
-    Returns list sorted by page number ascending.
-    """
-    seen: set[tuple] = set()
-    citations: List[Dict[str, Any]] = []
-
-    for chunk in chunks:
-        meta     = chunk.get("metadata", {})
-        page     = meta.get("page")
-        filename = meta.get("filename", "document")
-
-        if page is None:
-            continue
-
-        key = (page, filename)
-        if key not in seen:
-            seen.add(key)
-            citations.append({"page": int(page), "filename": str(filename)})
-
-    citations.sort(key=lambda c: c["page"])
-    return citations
+    """Extract deduplicated page citations from uploaded document chunk metadata."""
+    return extract_document_citations(chunks)
 
 
 def _extract_kb_citations(chunks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    Extract deduplicated reference citations from knowledge-base chunks.
-    """
-    seen: set[str] = set()
-    citations: List[Dict[str, Any]] = []
-
-    for chunk in chunks:
-        source      = chunk.get("source") or chunk.get("filename") or "legal_reference"
-        page        = chunk.get("page", 0)
-        source_type = chunk.get("source_type", "general_reference")
-
-        key = f"{source}_{page}"
-        if key not in seen:
-            seen.add(key)
-            citations.append({
-                "source":      str(source),
-                "page":        int(page) if page else 0,
-                "source_type": str(source_type),
-            })
-
-    return citations
+    """Extract deduplicated reference citations from knowledge-base chunks."""
+    return extract_knowledge_citations(chunks)

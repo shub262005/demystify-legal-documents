@@ -132,11 +132,23 @@ DOCUMENT_TYPE_RULES: Dict[str, List[tuple[float, str]]] = {
 }
 
 
+_COMPILED_RULES: Dict[str, List[tuple[float, re.Pattern[str], str]]] = {
+    doc_type: [
+        (weight, re.compile(pattern), pattern.replace(r"\b", "").strip())
+        for weight, pattern in rules
+    ]
+    for doc_type, rules in DOCUMENT_TYPE_RULES.items()
+}
+
+
 class DocumentClassifierService:
     """
     Lightweight, deterministic rule-based document type classifier.
     Fast, reliable, and completely non-blocking.
     """
+
+    def __init__(self) -> None:
+        self._rag_service = None
 
     def classify_text(self, text: str) -> Dict[str, Any]:
         """
@@ -160,17 +172,16 @@ class DocumentClassifierService:
         scores: Dict[str, float] = {}
         matched_indicators: Dict[str, List[str]] = {}
 
-        for doc_type, rules in DOCUMENT_TYPE_RULES.items():
+        for doc_type, rules in _COMPILED_RULES.items():
             type_score = 0.0
             type_matches = []
-            for weight, pattern in rules:
-                matches = re.findall(pattern, normalized_text)
+            for weight, compiled_pattern, clean_kw in rules:
+                matches = compiled_pattern.findall(normalized_text)
                 if matches:
                     count = len(matches)
                     # logarithmic scaling for repeated matches to prevent single-keyword flooding
                     contribution = weight * (1.0 + 0.3 * min(count - 1, 4))
                     type_score += contribution
-                    clean_kw = pattern.replace(r"\b", "").strip()
                     type_matches.append(clean_kw)
 
             scores[doc_type] = type_score
@@ -218,9 +229,10 @@ class DocumentClassifierService:
                 return self.classify_text(sample_text)
 
             # Retrieve first few chunks of the document from ChromaDB
-            from app.services.rag_service import RAGService
-            rag_svc = RAGService()
-            chunks = rag_svc.vector_store.get_document_chunks(document_id, limit=5)
+            if self._rag_service is None:
+                from app.services.rag_service import RAGService
+                self._rag_service = RAGService()
+            chunks = self._rag_service.vector_store.get_document_chunks(document_id, limit=5)
 
             if not chunks:
                 return {

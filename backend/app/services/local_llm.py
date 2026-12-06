@@ -24,6 +24,7 @@ class LocalLLMService:
     """
 
     _mock_llm: Optional[Any] = None
+    _llm_cache: Dict[tuple, Any] = {}
 
     @classmethod
     def set_mock_llm(cls, mock_llm: Optional[Any]):
@@ -49,9 +50,11 @@ class LocalLLMService:
         base_url: Optional[str] = None,
         model: Optional[str] = None,
         temperature: Optional[float] = None,
+        num_predict: Optional[int] = None,
     ):
         self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL)
         self.model = model or os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
+        self.num_predict = num_predict
         env_temp = os.getenv("OLLAMA_TEMPERATURE")
         if temperature is not None:
             self.temperature = temperature
@@ -76,12 +79,19 @@ class LocalLLMService:
                 "Local LLM is disabled for unit tests (ENABLE_LOCAL_LLM=false or MOCK_LOCAL_LLM=true)."
             )
 
-        return ChatOllama(
-            model=self.model,
-            base_url=self.base_url,
-            temperature=self.temperature,
-            reasoning=False,
-        )
+        cache_key = (self.model, self.base_url, self.temperature, self.num_predict)
+        if cache_key not in LocalLLMService._llm_cache:
+            kwargs: Dict[str, Any] = {
+                "model": self.model,
+                "base_url": self.base_url,
+                "temperature": self.temperature,
+                "reasoning": False,
+                "keep_alive": "10m",
+            }
+            if self.num_predict is not None:
+                kwargs["num_predict"] = self.num_predict
+            LocalLLMService._llm_cache[cache_key] = ChatOllama(**kwargs)
+        return LocalLLMService._llm_cache[cache_key]
 
     def check_availability(self) -> Dict[str, Any]:
         """

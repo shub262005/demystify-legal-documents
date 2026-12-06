@@ -75,6 +75,7 @@ class LegalKnowledgeRetrievalService:
         top_k: int = 5,
         source_type: Optional[str] = None,
         min_score: Optional[float] = None,
+        query_embedding: Optional[List[float]] = None,
     ) -> List[Dict[str, Any]]:
         """
         Embed query and retrieve semantically relevant legal knowledge chunks.
@@ -84,6 +85,7 @@ class LegalKnowledgeRetrievalService:
             top_k: Max chunks to return (default 5).
             source_type: Optional filter: 'act' | 'judgment' | 'faq' | 'contract_example'
             min_score: Optional minimum relevance score threshold.
+            query_embedding: Optional precomputed embedding vector for `query`.
 
         Returns:
             List of ranked chunk dicts with source, filename, page, source_type, score, and text.
@@ -95,7 +97,8 @@ class LegalKnowledgeRetrievalService:
         if count == 0:
             return []
 
-        query_embedding = self.embedding_service.embed_query(query.strip())
+        if query_embedding is None:
+            query_embedding = self.embedding_service.embed_query(query.strip())
 
         # Retrieve a slightly larger pool if we need to filter by source_type in Python
         # (in case older entries did not have metadata source_type indexed)
@@ -169,10 +172,15 @@ def search_legal_knowledge(
     top_k: int = 5,
     source_type: Optional[str] = None,
     min_score: Optional[float] = None,
+    query_embedding: Optional[List[float]] = None,
 ) -> List[Dict[str, Any]]:
     """
     Convenience functional interface for legal knowledge retrieval.
     """
     return _retrieval_service.search(
-        query=query, top_k=top_k, source_type=source_type, min_score=min_score
+        query=query,
+        top_k=top_k,
+        source_type=source_type,
+        min_score=min_score,
+        query_embedding=query_embedding,
     )
